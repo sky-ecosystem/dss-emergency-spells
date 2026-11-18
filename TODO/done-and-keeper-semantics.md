@@ -8,15 +8,13 @@ This proposal accompanies the work in draft [Emergency Spells v2 pull request #3
 
 ## Decision Requested
 
-Dewiz recommends that Emergency Spells v2 preserve `done()` in the regular-spell compatibility ABI but define it once in the base contract as a function that always returns `false`:
+Dewiz recommends that Emergency Spells v2 preserve `done()` in the regular-spell compatibility ABI as a public constant that is always `false`:
 
 ```solidity
-function done() external view override returns (bool) {
-    return false;
-}
+bool public constant override done = false;
 ```
 
-Under this proposal, `done()` would be a compatibility value rather than a completion predicate. Concrete leaves, registry-global spells, and batches would inherit the base implementation instead of determining whether their intended protocol state currently holds.
+Solidity generates the compatible `done()` getter automatically. Under this proposal, `done()` would be a compatibility value rather than a completion predicate. Concrete leaves, registry-global spells, and batches would inherit the base constant instead of implementing their own completion logic.
 
 V1 and draft V2 descriptions currently begin with the same `Emergency Spell |` prefix. If the description is used for keeper routing, a V2-specific prefix is needed so that existing V1 spells remain on the regular-spell path while V2 spells are routed through the agreed emergency flow. A visible distinction also makes the version easier to recognize when elected addresses, logs, and deployment records are reviewed.
 
@@ -32,14 +30,6 @@ Only the leading classifier would be changed. The action-specific remainder of e
 Current:  Emergency Spell | Line Wipe: ETH-A
 Proposed: Emergency Spell V2 | Line Wipe: ETH-A
 ```
-
-A smaller change would be to use `Emergency Spell:` as the V2 prefix:
-
-```text
-Alternative: Emergency Spell: Line Wipe: ETH-A
-```
-
-The alternative would still provide a unique machine-readable prefix, but the version difference would be expressed only through punctuation and could be missed during manual review. TechOps feedback is requested on whether the recommended prefix or the minimal-change alternative is better suited to keeper classification.
 
 Adoption depends on agreement about the contract semantics, confirmation of current keeper behavior, and a verified operational path for any required TechOps-owned changes.
 
@@ -57,11 +47,11 @@ A state-derived `done()` result is also not durable operational evidence. It can
 
 The proposed replacement is explicit verification: transaction status, action-specific events, direct protocol-state reads, and action-specific operational checks. Registry-global execution-time postconditions remain execution invariants as they are not replaced by, and do not replace, a generic completion query.
 
-Lower implementation complexity is an additional benefit. A single base implementation removes action-specific completion logic, completion aggregation, and dependencies that exist only to support those queries. The smaller contract surface reduces the number of assumptions that can become stale or be implemented incorrectly in an Emergency Spell. This simplification remains dependent on action repeatability and direct verification of the expected end-state.
+Lower implementation complexity is an additional benefit. A single base constant removes action-specific completion logic, completion aggregation, and dependencies that exist only to support those queries. The smaller contract surface reduces the number of assumptions that can become stale or be implemented incorrectly in an Emergency Spell. This simplification remains dependent on action repeatability and direct verification of the expected end-state.
 
 ## Compatibility Boundary
 
-The full regular-spell interface is preserved, including the `done()` selector, zero-argument calldata shape, `bool` return type, and `view` mutability. Keeping `view` avoids a JSON ABI difference and maintains the existing compatibility surface even though no state is read by the implementation.
+The generated getter preserves the full regular-spell interface, including the `done()` selector, zero-argument calldata shape, `bool` return type, and `view` mutability. Because the constant is embedded in the bytecode, no storage is read.
 
 Removing concrete `done()` implementations may also make some public immutable getters, interfaces, constructor lookups, and fixtures unnecessary. A contract-by-contract inventory would be required before those changes were implemented. The detailed candidate inventory remains in [the existing contract inventory](./mom-and-integration-testing.md#remove-done-only-dependencies) and is not duplicated here.
 
@@ -73,7 +63,7 @@ Chief Keeper source access and implementation ownership are not assumed. Confirm
 
 | Area | Confirmation requested |
 | --- | --- |
-| Classification | How does the current keeper distinguish regular spells from Emergency Spells? Is the recommended exact, case-sensitive `Emergency Spell V2 |` prefix suitable, or is the minimal-change `Emergency Spell:` alternative preferred? |
+| Classification | How does the current keeper distinguish regular spells from Emergency Spells? Is the exact, case-sensitive `Emergency Spell V2 |` prefix suitable for that classification? |
 | Current execution flow | How does the keeper currently use `done()`, `eta()`, `schedule()`, and `cast()` after a new Chief `hat` is observed? |
 | Emergency execution | Can the keeper route a classified Emergency Spell through the required `schedule()` flow without changing regular-spell behavior? |
 | Executability | How is it established that the elected Emergency Spell is executable before a transaction is submitted? |
@@ -123,21 +113,6 @@ The discussion can be concluded with adoption, rejection, or deferral once the a
 | Adopted | Always-false `done()`, the agreed classifier, contract and test updates, and any required keeper changes are implemented. Affected V2 spells are not treated as incident-ready until the rollout gates have been satisfied. |
 | Rejected | State-derived `done()` semantics are retained, with the rationale for their use across leaves, registry-global spells, batches, and keeper operation recorded. |
 | Deferred | The current implementation is retained. The unresolved questions, responsible party, and condition for reopening the decision are recorded. |
-
-## Decision Record
-
-The outcome of the public discussion will be captured in this record.
-
-- **Decision date:** TBD
-- **Participants:** TBD
-- **Outcome:** TBD — adopted, rejected, or deferred
-- **Agreed `done()` behavior:** TBD
-- **Agreed classifier:** TBD
-- **Confirmed current keeper behavior:** TBD
-- **Keeper changes:** TBD
-- **Contract changes:** TBD
-- **Rollout verification evidence:** TBD
-- **Open follow-up items:** TBD
 
 ## References
 
