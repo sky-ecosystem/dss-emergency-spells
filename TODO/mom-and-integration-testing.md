@@ -1,40 +1,71 @@
-# Mom and Integration Testing
+# Emergency Spells v2: Contract, Keeper, and Integration Proposal
 
 ## Status
 
-This document frames an open discussion about contract simplification, integration testing, and Chief Keeper compatibility. It is not an approved design, mandatory follow-up, roadmap commitment, implementation priority, deployment prerequisite, or audit requirement. None of the changes described here are implemented by this document, and each topic still requires explicit engineering and operational agreement.
+This document is an open proposal for discussion with TechOps and the wider Sky community. It does not record an approved design, an implementation commitment, or confirmation of current Chief Keeper behavior. The proposal may be adopted, rejected, or deferred.
+
+This proposal accompanies the work in draft [Emergency Spells v2 pull request #33](https://github.com/sky-ecosystem/dss-emergency-spells/pull/33). Its purpose is to collect the feedback needed to finalize the contract behavior, integration-testing approach, and keeper semantics for DSS Emergency Spells v2.
 
 Within this document, normative language describes constraints that would apply if the candidate approach were adopted. It does not require adoption.
 
-## Candidate Direction
+## Proposed Contract and Keeper Semantics
 
-One candidate direction would preserve `EmergencySpellV2.done()` in the compatibility ABI but define it once in the base contract as a pure function that always returns `false`. Under that approach, concrete leaves, registry-global spells, and batches would remove their overrides. In particular, batches would stop aggregating leaf completion.
+We recommend preserving `done()` in the regular-spell compatibility ABI as a public constant that always returns `false`:
 
-The same candidate approach would classify Emergency Spells by the exact, case-sensitive description prefix:
-
-```text
-Emergency Spell:
+```solidity
+bool public constant override done = false;
 ```
 
-Current V2 descriptions use strings beginning with `Emergency Spell |`. Migration must replace only those exact leading bytes with `Emergency Spell:` and preserve the remainder of every description byte-for-byte. The coordinated contract, fixture, publication, and keeper work should not make any other description rewrite. The design should not add a marker function or a uniform execution event.
+Solidity generates the compatible `done()` getter automatically. Under this proposal, `done()` would serve as a compatibility value rather than a completion predicate. Concrete leaves, registry-global spells, and batches would inherit the base constant instead of implementing their own completion logic.
 
-This change removes a generic current-state query that cannot reliably capture future regressions, newly enrolled registry entries, or the operational evidence needed after an emergency execution. The replacement is exact action-wiring tests, direct state assertions, existing action-specific events, and explicit operational verification.
+V1 and draft V2 descriptions currently begin with the same `Emergency Spell |` prefix. A V2-specific prefix would allow the keeper to distinguish V2 Emergency Spells from existing V1 spells without changing the routing of V1 spells. The distinction would also make the version easier to recognize when elected addresses, logs, and deployment records are reviewed.
 
-## Potential Contract Changes
+We recommend using the following exact, case-sensitive V2 prefix:
+
+```text
+Emergency Spell V2 |
+```
+
+Only the leading classifier would be changed. The action-specific remainder of each description would be preserved. For example:
+
+```text
+Current:  Emergency Spell | Line Wipe: ETH-A
+Proposed: Emergency Spell V2 | Line Wipe: ETH-A
+```
+
+Adoption would depend on agreement about the contract semantics, confirmation of current keeper behavior, and a verified operational path for any required TechOps-owned changes.
+
+## Rationale
+
+For regular Sky spells, `done() == true` indicates that the spell is no longer executable. Emergency Spells follow a different lifecycle. The same reviewed spell may need to be executed again after an intervening Chief `hat` and later reelection. Returning `true` merely because the intended state currently holds would conflate current protocol state with availability for future emergency execution.
+
+A state-derived `done()` result would also not provide durable operational evidence. It could not reliably summarize:
+
+- a later state regression
+- entries added to a live registry after an earlier execution
+- partial execution through one or more registry ranges
+- the state of a batch whose leaves protect different subjects
+- whether the expected transaction, events, and post-state were observed during an incident
+
+Operational verification would instead rely on transaction status, action-specific events, direct protocol-state reads, and action-specific checks. Registry-global execution-time postconditions would remain execution invariants. They would neither be replaced by nor serve as a replacement for a generic completion query.
+
+The proposed design would also reduce contract complexity. A single inherited constant would remove action-specific completion logic, completion aggregation, and dependencies used only by those queries. This would reduce the number of assumptions that could become stale or be implemented incorrectly in an Emergency Spell. The simplification would remain dependent on action repeatability and direct verification of the expected end-state.
+
+## Contract Compatibility and Inventory
 
 ### Base compatibility behavior
 
-`EmergencySpellV2` should provide the only implementation of:
+`EmergencySpellV2` would provide the only definition of `done`:
 
 ```solidity
-function done() external pure override returns (bool) {
-    return false;
-}
+bool public constant override done = false;
 ```
 
-The function preserves the selector, zero-argument calldata shape, and `bool` return signature expected by DssExec-compatible consumers. Its Solidity JSON ABI entry changes `stateMutability` from `view` to `pure`, so normalized ABI output is not byte-for-byte identical. Generated bindings, ABI fixtures, manifest fixtures, deployment readbacks, and compatibility tests must be updated to expect that explicit mutability change. The always-false result is a compatibility value, not a completion predicate. Leaf, global, and batch contracts should not override it.
+The compiler-generated getter would preserve the regular-spell interface, including the `done()` selector, zero-argument calldata shape, `bool` return type, and `view` mutability. Because the constant would be embedded in the bytecode, the getter would not read contract storage. The proposed change would therefore not introduce a `view`-to-`pure` ABI mutation.
 
-The implementation should retain the current execution-time invariants. Constructor validation, Chief/Mom authorization behavior, constrained action calls, range validation, atomic rollback, batch leaf ordering, batch delegatecall identity, and other safeguards on the execution path must not be weakened merely because completion predicates are removed.
+Removing the concrete completion predicates would not weaken the existing execution-time invariants. Constructor validation, Chief and Mom authorization behavior, constrained action calls, range validation, atomic rollback within each transaction, batch leaf ordering, batch `delegatecall` identity, and registry-global postconditions would remain in place.
+
+The agreed V2-specific description prefix would serve only as a routing discriminator for an already elected address. It would not establish that an address had been reviewed, approved, authorized, or prepared for incident use. Those properties would continue to depend on the applicable governance, manifest, deployment-verification, and Chief election controls.
 
 ### Remove `done()`-only dependencies
 
@@ -70,11 +101,11 @@ Each action-specific suite should prove:
 - direct downstream state changes produced by the fake Mom;
 - repeatability, including a second successful call where the production action is intended to be idempotent;
 - retained constructor object-graph validation and malformed-subject checks;
-- the exact `description()` value after replacing only the leading `Emergency Spell |` bytes with `Emergency Spell:` and preserving the remainder byte-for-byte.
+- the exact `description()` value after replacing only the leading `Emergency Spell |` bytes with `Emergency Spell V2 |` and preserving the remainder byte-for-byte.
 
 Tests should not contain `done()` truth tables or use `done()` as a postcondition. A small base compatibility test is sufficient to prove that the inherited ABI entry exists and always returns `false`.
 
-Description coverage should enumerate every V2 description and prove the exact migrated bytes. Keeper classifier tests should accept the exact case-sensitive `Emergency Spell:` prefix and reject close variants, including wrong case, the old `Emergency Spell |` prefix, missing colon, leading whitespace, and strings that contain but do not begin with the prefix.
+Description coverage should enumerate every V2 description and prove the exact migrated bytes. Keeper classifier tests should accept the exact case-sensitive `Emergency Spell V2 |` prefix and reject close variants, including wrong case, the old `Emergency Spell |` prefix, a missing `V2`, an altered separator, leading whitespace, and strings that contain but do not begin with the prefix.
 
 Repeatability is mandatory because the keeper cannot use `done()` to suppress execution. A spell whose underlying Mom action cannot safely tolerate the expected duplicate paths must not be treated as ready under this design.
 
@@ -146,7 +177,7 @@ Every RPC-backed integration test should:
 6. assert canonical Mom, protocol, wrapper, global, or `LeafExecuted` events applicable to that path;
 7. repeat the action and verify the documented repeatable behavior.
 
-An already-complete state does not cause the spell to be skipped. The spell still executes once for the current Chief hat tenure, and the test must prove that this is safe. Tests should not perturb canonical state merely to manufacture a `done() == false` precondition.
+An already-complete state does not cause the integration test to skip execution. While the spell is the current Chief `hat`, the test should execute `schedule()` and verify the documented behavior when the intended end-state already holds. Tests should not perturb canonical state merely to manufacture a `done() == false` precondition.
 
 Global integration tests should assert the state of every selected registry entry after execution. Batch integration tests should assert each leaf's state directly and should not infer batch success from an aggregate query.
 
@@ -272,19 +303,41 @@ python3 -m unittest discover -s cli/emergency_spells -t . -v
 
 Trusted branch or internal CI may run the same complete integration suite against mainnet. External contributors should use `/test-on-tenderly --rpc-url` without receiving upstream secrets. Obsolete predicate matrices and `done()` truth-table jobs should be removed rather than carried into either CI path.
 
-## Potential Chief Keeper Dependency
+## Chief Keeper Compatibility
 
-If the always-false ABI behavior is adopted, it would require a coordinated change in `chief-keeper` before an affected V2 Emergency Spell could be treated as incident-ready or elected. This dependency is a consequence of the candidate design, not a requirement to adopt it.
+Chief Keeper source access and implementation ownership are not assumed. Current behavior and any required implementation changes need to be confirmed by TechOps before the contract and keeper semantics are finalized. The contract-side proposal can be developed separately, but agreement on the required keeper behavior gates final contract implementation.
 
-Regular spell classification and execution logic should remain unchanged. The keeper should classify an Emergency Spell only when `description()` begins with the exact, case-sensitive `Emergency Spell:` prefix. For that class it should:
+Regular spell classification and execution logic would remain unchanged. A V2 Emergency Spell would be classified only when `description()` begins with the exact, case-sensitive `Emergency Spell V2 |` prefix. For that class, compatible keeper behavior would need to:
 
-- bypass the regular `done()`, `eta()`, and `cast()` flow;
-- call `schedule()` directly;
-- retry a failed `schedule()` transaction under the same tenure;
-- automatically confirm at most one successful execution during one Chief hat tenure;
-- permit the same spell address to execute again after it is reelected following an intervening hat.
+- bypass the regular `done()`, `eta()`, and `cast()` flow
+- confirm that the elected address remains the current Chief `hat` and that the emergency action is executable before a transaction is submitted
+- call `schedule()` directly
+- verify the canonical transaction result and the action-specific expected end-state directly
 
-### Tenure identity and single writer
+### Required tenure behavior
+
+An uninterrupted Chief `hat` tenure would begin when a canonical transition elects an address and would end when a later canonical transition replaces it. If the same spell address were elected again after an intervening `hat`, the later election would begin a new tenure. A reorganization that removed or replaced either transition would require the keeper's view of the tenure and its associated transaction state to be reconciled with the canonical chain.
+
+Regardless of the storage or recovery design, compatible keeper behavior would need to ensure that:
+
+- failed, dropped, replaced, or orphaned attempts could be retried only while the associated tenure remained active and no canonical success had been recorded
+- every pending transaction remained associated with the tenure in which it was created
+- a transaction created during an earlier tenure was not reassigned to a later tenure if the same spell address was reelected
+- unresolved transaction lineage from an earlier tenure was reconciled before a new automatic transaction was submitted for a later tenure
+- tenure and transaction state could be recovered after a restart or failover
+- automatic transaction submission stopped when tenure identity, nonce ownership, transaction lineage, or receipt state could not be reconstructed conclusively
+- a canonical successful transaction ended automatic submissions for that tenure
+- a missing expected end-state or a later state regression was treated as an operational exception requiring explicit coordination rather than an automatic repeat
+
+These requirements would define observable keeper behavior without prescribing a storage model, database schema, transaction ledger, or failover architecture.
+
+### Illustrative Keeper Recovery Model
+
+The tenure key and durable state machine below are preserved as one possible implementation. They have not been confirmed by TechOps and are not required by this proposal. A different implementation would remain compatible if it satisfied the required behavior above.
+
+All broadcasts, rebroadcasts, and replacements in this model remain subject to the active-tenure and transaction-lineage requirements above. If the associated tenure is no longer active, its transaction lineage is reconciled without automatically broadcasting, rebroadcasting, or replacing the transaction.
+
+#### Tenure identity and single writer
 
 The durable tenure key should be the exact canonical Chief hat transition:
 
@@ -296,7 +349,7 @@ Including `spell` makes the selected hat explicit. The same spell address after 
 
 Exactly one keeper instance may send transactions for a given Chief. Failover instances must remain observe-only until an explicit operator handoff, and the promoted instance must use the same durable execution ledger. This plan relies on that single-writer rule and does not add a distributed lock or consensus protocol.
 
-### Durable execution states
+#### Durable execution states
 
 Each tenure has one of three durable states:
 
@@ -318,11 +371,23 @@ A failed receipt permits a replacement or retry under the same tenure according 
 
 If canonical transition identity, nonce ownership, transaction lineage, or receipt state cannot be reconstructed conclusively, the transaction-sending keeper must stop and require operator reconciliation. It must not guess that the tenure is unclaimed.
 
-Under the single-writer and shared-ledger rule, automatic execution is at most once per tenure. Loss of the durable ledger, multiple active writers, or uncoordinated operators can cause one or more duplicate executions. Mandatory action and batch repeatability is the safety boundary for those failures; the ledger is an operational duplicate-suppression mechanism, not a substitute for repeatability.
+Under the single-writer and shared-ledger rule, the keeper permits at most one canonical successful automatic execution per tenure. Loss of the durable ledger or the single-writer rule invalidates that duplicate-suppression guarantee.
 
-The current keeper source branch schedules a spell when `done()` is false and `eta()` is zero, as shown in the pinned [Chief Keeper source](https://github.com/sky-ecosystem/chief-keeper/blob/6cbcf87a113ba56ab22575256aca099ae272f791/chief_keeper/chief_keeper.py#L387-L402). That behavior is not sufficient for the tenure-based design because an always-false V2 spell remains continuously eligible.
+### Current behavior confirmation
+
+The pinned public [Chief Keeper source revision](https://github.com/sky-ecosystem/chief-keeper/blob/6cbcf87a113ba56ab22575256aca099ae272f791/chief_keeper/chief_keeper.py#L387-L402) schedules a spell when `done()` is false and `eta()` is zero. This published revision does not confirm current production behavior. If the current behavior remains equivalent, it would not be sufficient for the tenure-based design because an always-false V2 spell would remain continuously eligible.
+
+TechOps confirmation would need to describe how the current keeper classifies regular and Emergency Spells, how it uses `done()`, `eta()`, `schedule()`, and `cast()` after a new Chief `hat` is observed, and whether the exact prefix and V2 routing described above are supported.
 
 The contract-side always-false V2 change may be developed before the keeper rollout, but affected V2 addresses must not be classified as incident-ready or elected until the compatible keeper behavior is deployed and operationally verified.
+
+### Registry-range fallback
+
+For a registry-global spell, a reverted full `schedule()` transaction would follow the failed or uncertain transaction rules above. If full-call retries were paused in favor of partial mitigation, the transition to `scheduleRange()` would require explicit coordination rather than automatic range selection by the keeper. The rollout plan would identify the incident-coordination role responsible for selecting and submitting ranges.
+
+Each `scheduleRange()` call would be atomic only within its own transaction. An earlier successful range would remain executed if a later range reverted. The current Chief `hat`, spell executability, live registry state, and proposed range would therefore be checked again before every range transaction.
+
+After the range sequence, the complete live target set would be read again from the authoritative registry. The expected end-state would be verified directly for every current entry, including entries added or changed during the sequence. Unresolved, skipped, and newly discovered entries would be recorded for follow-up.
 
 ### Keeper tests
 
@@ -330,16 +395,27 @@ Keeper tests should cover:
 
 - exact-prefix classification and close-but-invalid case or prefix strings;
 - regular spell behavior remaining unchanged;
+- verification of the current Chief `hat` and spell executability before transaction submission;
+- direct `schedule()` execution followed by verification of the canonical result and expected end-state;
+- retry of failed or uncertain transactions only while the associated tenure remains active and no canonical success has been recorded;
+- suppression of additional automatic submissions after one canonical successful execution during the tenure;
+- restart and transaction-sender failover without losing or duplicating pending transaction lineage;
+- reorganization of a Chief transition;
+- reorganization of a previously confirmed receipt and recovery from the orphaned receipt;
+- reelection of the same spell after an intervening hat;
+- reconciliation of unresolved transaction lineage before a new automatic submission following reelection;
+- suspension of automatic full-call submission before explicitly coordinated range execution;
+- transaction-sending shutdown when recovery is inconclusive.
+
+If the illustrative shared-ledger model above were selected, additional tests should cover:
+
 - crash before broadcast after the atomic `SUBMITTED` write;
 - crash after broadcast before recording a receipt;
 - receipt recovery and identical-raw-transaction rebroadcast on restart;
 - failed-receipt replacement under the existing nonce policy;
 - restart from each durable state;
 - observe-only failover and explicit handoff using the shared ledger;
-- rejection of a second concurrent transaction-sending writer;
-- reorganization of a previously confirmed receipt and recovery from the orphaned receipt;
-- reelection of the same spell after an intervening hat;
-- transaction-sending shutdown when recovery is inconclusive.
+- rejection of a second concurrent transaction-sending writer.
 
 ## Implications of the Candidate Approach
 
@@ -353,10 +429,23 @@ The design intentionally provides no:
 Consequently:
 
 - repeatability is mandatory for every leaf, global operation, and batch;
-- an action whose target is already complete still executes once per elected tenure;
+- an already-complete target does not cause `schedule()` to be skipped, while automatic submissions remain subject to the tenure rules above;
 - successful leaf and batch transactions require direct operational state verification;
-- global operations require verification of the selected registry range and must be rerun deliberately for later entries or regressions;
+- global operations require verification of each executed range and of the complete live target set after a range sequence, while later entries or regressions require deliberate follow-up;
 - events support traceability but do not replace direct state reads.
+
+### Repeatability inventory
+
+Keeper duplicate suppression can reduce repeated automatic submissions, but it cannot be the only safety boundary for emergency actions. Restarts, reorganizations, uncertain transaction state, operator intervention, or multiple transaction senders may still produce duplicate execution attempts. Action and batch repeatability remain the safety boundary for those paths.
+
+Before adoption, the behavior of a second call would be documented for every leaf, registry-global operation, and supported batch as one of the following:
+
+- succeeds without an unintended additional effect
+- reverts without changing state
+- requires an explicit precondition or operational restriction
+- is unsafe to repeat and remains incompatible with this design until addressed
+
+A batch would be repeatable only if every included action and the complete ordered batch were repeatable under the documented conditions. A spell or batch whose action could not safely tolerate the expected duplicate paths would not be treated as incident-ready.
 
 ## Possible Implementation Sequence
 
@@ -369,16 +458,16 @@ Consequently:
 
 ### Phase 2: Base and concrete contract simplification
 
-- add the pure always-false `done()` implementation to `EmergencySpellV2`;
+- define `done` once in `EmergencySpellV2` as an always-false public constant;
 - remove concrete leaf, global, and batch overrides, including batch aggregation;
 - remove only interfaces, immutables, and lookups proved exclusive to the removed predicates;
-- update normalized ABI output, generated bindings, and fixtures for the explicit `view`-to-`pure` mutability change while preserving the selector, calldata shape, and return signature;
+- confirm that normalized ABI output, generated bindings, and fixtures preserve the `done()` selector, calldata shape, `bool` return type, and `view` mutability;
 - retain execution inputs, required metadata, stUSDS subject validation, and constructor object-graph checks;
 - do not add leaf postconditions, a marker function, or a uniform execution event.
 
 ### Phase 3: Description and fixture migration
 
-- migrate every V2 description by replacing only the exact leading `Emergency Spell |` bytes with `Emergency Spell:` and preserving the remainder byte-for-byte;
+- migrate every V2 description by replacing only the exact leading `Emergency Spell |` bytes with `Emergency Spell V2 |` and preserving the remainder byte-for-byte;
 - update exact-string unit tests, ABI/readback expectations, manifests, deployment fixtures, CLI fixtures, and publication records;
 - add keeper classifier tests for the exact prefix and close-but-invalid case and prefix strings;
 - document the compatibility and redeployment implications for any address already deployed.
@@ -392,11 +481,14 @@ Consequently:
 
 ### Phase 5: Keeper rollout
 
+- confirm current Chief Keeper behavior with TechOps and agree any required keeper changes;
 - implement exact-prefix classification and the direct `schedule()` path;
-- implement the exact transition tuple, single transaction-sending writer, observe-only failover, shared durable ledger, and `UNCLAIMED`/`SUBMITTED`/`CONFIRMED` state machine;
-- persist the signed transaction recovery record before broadcast, recover or rebroadcast the same transaction after restart, verify receipt canonicality, and stop on inconclusive recovery;
-- add crash, receipt recovery, replacement, restart, failover, concurrent-writer rejection, reorg, reelection, and inconclusive-recovery tests;
-- deploy and operationally verify the compatible keeper before electing or classifying affected V2 spells as incident-ready.
+- implement the agreed executability, direct end-state verification, tenure, retry, duplicate-suppression, restart, failover, reorg, reelection, and range-handoff behavior;
+- if the illustrative shared-ledger model were selected, implement the exact transition tuple, single transaction-sending writer, observe-only failover, shared durable ledger, and `UNCLAIMED`/`SUBMITTED`/`CONFIRMED` state machine;
+- under that model, persist the signed transaction recovery record before broadcast, recover or rebroadcast the same transaction after restart, verify receipt canonicality, and stop on inconclusive recovery;
+- add the keeper compatibility tests described above;
+- deploy and operationally verify the compatible keeper for every active transaction sender and every standby capable of promotion before electing or classifying affected V2 spells as incident-ready;
+- verify that a software or configuration rollback cannot route V2 spells through the regular-spell path and disables automatic V2 submission whenever compatible behavior is unavailable.
 
 ### Phase 6: Tenderly and deployment evidence
 
@@ -412,25 +504,33 @@ Consequently:
 
 If this candidate approach is adopted, the resulting work could be considered complete when:
 
-- `done()` preserves its selector, calldata shape, and `bool` return signature and has one pure, always-false base implementation;
-- normalized ABI output, bindings, and fixtures explicitly reflect the JSON ABI `stateMutability` change from `view` to `pure`;
+- `done()` preserves its selector, calldata shape, `bool` return type, and `view` mutability and has one always-false public constant definition in the base contract;
+- normalized ABI output, bindings, and fixtures preserve the inherited `done()` getter's `view` mutability;
 - no concrete leaf, global, or batch overrides `done()`;
 - batch completion aggregation and predicate truth tables are removed;
 - execution inputs, required metadata, constructor object-graph checks, and global per-entry postconditions remain intact;
 - known LineWipe and StUsdsWipeParam `done()`-only interfaces, lookups, and immutables are removed with ABI and fixture changes accounted for;
-- every V2 description replaces only the exact leading `Emergency Spell |` bytes with `Emergency Spell:` and preserves its remaining bytes;
+- every V2 description replaces only the exact leading `Emergency Spell |` bytes with `Emergency Spell V2 |` and preserves its remaining bytes;
 - keeper tests accept only the exact case-sensitive prefix and reject close-but-invalid strings;
 - no marker function or uniform execution event is added;
 - leaf tests assert exact Mom calls, authorization, state, and repeatability;
 - batch tests cover atomicity, order, delegated caller identity, and `LeafExecuted`;
 - global tests cover ranges, rollback, events, probe-registry behavior, and per-entry postconditions;
+- every leaf, global operation, and batch has a documented repeatability classification, and no spell or batch with an unsafe repeat path is treated as incident-ready;
+- a batch is classified as repeatable only when every included action and the complete ordered batch are repeatable under the documented conditions;
 - RPC tests assert direct before-and-after production state;
 - ordinary CI and `/test-on-tenderly --rpc-url` run their complete intended suites without exposing secrets;
 - the deterministic per-PR descriptor is schema-validated and its receipt, pinned block, code hashes, Chainlog assertions, and object graph are read back from the public RPC;
 - Tenderly integrations run at the exact `INTEGRATION_BLOCK_NUMBER`, reports contain the independently pinned pull-request head SHA, descriptor digest, and all evidence identifiers, and staleness compares the live head and current descriptor digest with the recorded values;
 - Tenderly and deployment evidence is bound and classified separately;
-- the tenure-aware Chief Keeper uses the exact canonical transition key, one transaction-sending writer, shared ledger, durable state machine, restart/reorg recovery, and an operator stop for inconclusive reconstruction;
-- the compatible Chief Keeper behavior is deployed and verified before affected V2 spells are called incident-ready or elected;
+- current Chief Keeper behavior is confirmed by TechOps and any required changes are documented;
+- regular spell classification and execution behavior remain unchanged;
+- the tenure-aware Chief Keeper provides the agreed executability, direct end-state verification, retry, duplicate-suppression, restart, failover, reorg, reelection, and inconclusive-recovery behavior;
+- registry-range fallback pauses automatic full-call submission before range execution and verifies the complete live target set after the range sequence;
+- if the illustrative shared-ledger model is selected, the tenure-aware Chief Keeper uses the exact canonical transition key, one transaction-sending writer, shared ledger, and durable state machine;
+- the compatible Chief Keeper behavior is deployed and verified for every active transaction sender and every standby capable of promotion before affected V2 spells are called incident-ready or elected;
+- a software or configuration rollback cannot route V2 spells through the regular-spell path and disables automatic V2 submission whenever compatible behavior is unavailable;
+- rollout evidence is recorded for Emergency Spell classification, unchanged regular-spell behavior, executability checks, canonical transaction results, expected events, direct end-state verification, failed or uncertain transaction retry, duplicate suppression, restart and failover recovery, reorg recovery, reelection of the same address after an intervening `hat`, registry-range fallback, and software or configuration rollback behavior;
 - no test result or deployment readback is represented as audit approval.
 
 ## Suggested Verification Commands
