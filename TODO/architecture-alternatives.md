@@ -38,7 +38,7 @@ No single criterion is sufficient on its own. Deployment reproducibility does no
 The proposed direction is a leaf-centric architecture with direct concrete-leaf deployments, separate registry-global spells, and atomic composition:
 
 1. A **leaf implementation** defines one narrow emergency action and the configuration values that action supports.
-2. A **leaf instance** is deployed directly from the reviewed implementation and binds one explicit subject through constants or immutables. It can be elected and executed directly when that action is sufficient for the incident.
+2. A **leaf instance** is deployed directly from the reviewed implementation and binds one explicit subject through constants or immutables. Every leaf must support standalone execution as the elected Chief `hat`. Batch execution is optional and requires separate batch-use approval.
 3. A **registry-global spell** acts on a changing set of subjects and retains direct-use recovery mechanisms such as range execution. Registry-global spells are not batch-eligible.
 4. A **batch** composes a unique ordered list of reviewed, batch-eligible leaf instances and executes them atomically through `delegatecall`. The batch is the single address elected as the Chief `hat`.
 5. A single reusable **batch factory** deploys batches from the selected leaf addresses and their order. It does not deploy concrete leaf instances or establish their review status.
@@ -53,12 +53,12 @@ Action-specific leaf factories and registry-keyed leaves are not part of the pro
 
 ### Leaf execution contexts
 
-An ordinary V2 leaf should support both of the following execution contexts unless it is explicitly classified as direct-use only:
+Every V2 leaf must support direct execution as the elected Chief `hat`. Batch execution is optional and is available only to leaves that satisfy the batch-eligibility constraints and receive separate batch-use approval.
 
 - **Direct execution:** Chief elects the leaf instance. The leaf calls the protected downstream contracts from its own address.
-- **Batch execution:** Chief elects the batch. The batch executes the leaf's code through `delegatecall`, and protected downstream contracts observe the batch as the caller.
+- **Batch execution:** Chief elects the batch. The batch executes an approved batch-eligible leaf through `delegatecall`, and protected downstream contracts observe the batch as the caller.
 
-The operational choice depends on the incident. A single sufficient action can use the leaf directly. Several actions that must share one authorization boundary and revert together use a batch.
+A single sufficient action uses the leaf directly. Several actions that must share one authorization boundary and revert together use a batch containing only reviewed batch-eligible leaves.
 
 ### Batch-eligible leaf constraints
 
@@ -73,7 +73,7 @@ Batch eligibility therefore requires evidence that the execution path:
 - has equivalent emergency effects in both execution contexts
 - cannot corrupt batch state or reinterpret batch storage as leaf configuration.
 
-`done()` does not establish batch eligibility or execution correctness. The separate `done()` and keeper semantics proposal recommends defining it once in the base contract as an always-false compatibility value. Under that proposal, direct and delegated behavior must instead be established through code review, execution-context tests, transaction results, expected events, and direct post-state reads.
+`done()` does not establish batch eligibility or execution correctness. The separate `done()` and keeper semantics proposal recommends defining it once in the base contract as an always-false compatibility value. Under that proposal, direct behavior and delegated behavior where supported must instead be established through code review, execution-context tests, transaction results, expected events, and direct post-state reads.
 
 ### Direct leaf deployments
 
@@ -85,7 +85,7 @@ The deployment path must support independent verification of:
 - the direct creation transaction and constructor arguments
 - the deployed address and runtime code
 - the subject, controller, parameters, and immutable readbacks
-- the authority path and approved direct and delegated execution contexts
+- the authority path, approved direct execution, and any approved delegated execution context
 
 Reviewed deployment scripts standardize the direct deployment flow without introducing an on-chain factory for every action family. A Chainlog-backed entrypoint may be provided as a convenience, but the fully parameterized path remains available when a required address is not yet published in Chainlog.
 
@@ -103,8 +103,8 @@ The architecture uses four related but independent approvals:
 
 | Artifact | Reusable evidence | Instance-specific evidence |
 | --- | --- | --- |
-| Leaf implementation and deployment path | Supported action, parameter schema, creation code, storage-free execution constraints, direct and delegated behavior | Not applicable until a concrete instance is deployed |
-| Leaf instance | Provenance from the reviewed source and direct creation transaction | Subject, immutable values, live code, authority path, direct-use review, batch-use review, and operational status |
+| Leaf implementation and deployment path | Supported action, parameter schema, creation code, and direct execution behavior. When batch eligibility is claimed, reusable evidence must also cover storage-free execution constraints and delegated behavior. | Not applicable until a concrete instance is deployed |
+| Leaf instance | Provenance from the reviewed source and direct creation transaction | Subject, immutable values, live code, authority path, direct-use review, operational status, and batch-use review when batch eligibility is claimed |
 | Batch factory and implementation | Batch creation code, configuration binding, ordering, delegated execution, and rollback behavior | Not applicable until a concrete batch is deployed |
 | Batch instance | Provenance from the reviewed batch factory and implementation | Exact leaf addresses and order, configuration, Chief caller behavior, atomic simulation, and operational status |
 
@@ -120,15 +120,15 @@ Every new protocol module or materially new module instance must complete an Eme
 - reuse existing coverage without a new deployment
 - record that Emergency Spell coverage is not applicable, together with the rationale and expected incident response path
 
-The assessment is an architecture and readiness requirement. Whether missing incident-ready coverage blocks a module launch is a separate delivery or governance decision. If the target, authority path, review evidence, or deployment is not ready at handoff, the gap and the work required to close it must remain explicit.
+The assessment is an architecture and readiness requirement. Applicable coverage is complete only when it is classified as `incident-ready`. A deployment without the required target, authority, review, publication, and live verification evidence remains an explicit readiness gap. Whether that gap blocks a module launch is a separate delivery or governance decision.
 
 ### Executive spell workflow gate
 
-The canonical Mainnet spell-crafter and spell-reviewer checklists should require an Emergency Spells V2 applicability check when an executive spell introduces a new module or materially new module instance.
+The canonical Mainnet spell-crafter and spell-reviewer checklists should require an Emergency Spells V2 applicability and readiness check when an executive spell introduces a new module or materially new module instance.
 
-Where Emergency Spell coverage applies, the checklist confirms that the applicable Emergency Spell has been implemented and deployed through the independent Emergency Spells review and deployment process and links its canonical deployment record. The crafter and executive-spell reviewer are not expected to repeat that review.
+Where Emergency Spell coverage applies, the checklist records whether the applicable coverage is `incident-ready`. For incident-ready coverage, it links the canonical deployment record at the signed canonical commit. The crafter and executive-spell reviewer are not expected to repeat the independent Emergency Spells review.
 
-If applicable coverage has not been implemented and deployed, the crafter must notify the responsible module team, Emergency Spells maintainers, spell reviewers, and Responsible Governance Facilitator. The agreed outcome and any follow-up owner must be recorded before handoff.
+If applicable coverage is not `incident-ready`, the checklist records the missing conditions, the responsible owner, and the agreed path to closure. The crafter must notify the responsible module team, Emergency Spells maintainers, spell reviewers, and Responsible Governance Facilitator before handoff. Whether the gap blocks launch remains an existing delivery or governance decision.
 
 ### New action family
 
@@ -136,7 +136,7 @@ A module introduces a new action family when no reviewed leaf implementation exp
 
 1. Define the incident condition, the narrow emergency action, the expected end-state, and the action's repeatability behavior.
 2. Identify the protected subject, controller, Chief authorization path, external dependencies, and whether the action covers one exact target or a complete registry-defined set.
-3. Implement the storage-free leaf and its direct deployment script, or implement and justify a direct-use registry-global spell.
+3. Implement the leaf and its direct deployment script. If batch eligibility is required, ensure that the execution path satisfies the storage-free leaf constraints. Alternatively, implement and justify a direct-use registry-global spell when the action covers a complete registry-defined set.
 4. Test direct execution, delegated batch execution when supported, unauthorized execution, repeated execution, failure behavior, and direct post-state verification.
 5. Complete the agreed review and audit coverage for the new implementation and deployment path before deploying a production instance.
 6. Document the required deployment inputs, readbacks, authority assumptions, and publication evidence.
@@ -150,9 +150,9 @@ When a reviewed action family already exists, a new module instance uses the exi
 1. Confirm that the implementation's action and supported parameters match the required emergency end-state.
 2. Validate the exact target, controller, authority path, and constructor inputs.
 3. Deploy the leaf directly and verify the creation transaction, creation code, constructor arguments, runtime code, and immutable readbacks.
-4. Test or simulate the concrete instance in every approved execution context. Batch approval must verify that the batch is the downstream caller and that a failure reverts the complete batch.
+4. Test or simulate direct execution of the concrete instance. If batch eligibility is claimed, also test delegated execution and verify that the batch is the downstream caller and that a failure reverts the complete batch.
 5. Verify the expected end-state through transaction results, expected events, and direct post-state reads rather than through `done()`.
-6. Publish the instance record and its direct-use and batch-use review evidence. Only then may the instance advance to the agreed incident-ready state.
+6. Publish the instance record and its direct-use review evidence before the instance advances to `incident-ready`. If batch eligibility is claimed, also publish approved batch-use review evidence before the leaf is used in a batch.
 
 If the target address is unavailable during module development, the action family, tests, deployment tooling, authority assumptions, and expected configuration can be prepared in advance. The concrete leaf cannot be deployed, verified, or classified as incident-ready until the target exists and its live authority path can be checked.
 
@@ -177,11 +177,11 @@ Applied to the proposed architecture:
 2. The explicit subject is the Lite PSM instance. `flow` selects the reviewed `SELL`, `BUY`, or `BOTH` action parameter.
 3. The reviewed V2 deployment script creates each required `LitePsmHaltSpellV2` instance directly from its explicit controller, PSM, and flow inputs.
 4. Each instance exposes immutable readbacks for the controller, PSM, flow, and derived ilk. Reviewers verify those values against the intended module and authority configuration.
-5. A leaf can be elected directly when halting that flow is the complete mitigation. It can be included in a batch when other reviewed actions must execute under the same elected Chief address.
-6. Direct and delegated tests verify the same halt effect. The delegated test additionally verifies that `LitePsmMom` observes the batch as the caller.
+5. A leaf can be elected directly when halting that flow is the complete mitigation. Once it satisfies the batch-eligibility constraints and receives separate batch-use approval, it can join other reviewed actions in a batch under one elected Chief address.
+6. Direct execution tests verify the expected halt effect. If batch-use approval is sought, delegated tests verify the same effect and confirm that `LitePsmMom` observes the batch as the caller.
 7. The `SELL`, `BUY`, and `BOTH` instances receive separate deployment and lifecycle records because they bind different action parameters even when they share the same PSM.
 
-This example also shows why the V1 action-specific factory is not required for V2 composition. The directly deployed `SELL`, `BUY`, and `BOTH` leaves remain independently reviewable and can be combined with other action families through the single generic batch factory.
+This example also shows why the V1 action-specific factory is not required for V2 composition. The directly deployed `SELL`, `BUY`, and `BOTH` leaves remain independently reviewable. Instances that receive batch-use approval can be combined with approved leaves from other action families through the single generic batch factory.
 
 ## Exact-Target and Registry-Global Rules
 
@@ -205,7 +205,7 @@ An exact-target leaf:
 - does not redirect its action to a replacement target during execution
 - may revert when an authoritative mapping no longer points to its pinned target
 - records constructor arguments, runtime code, target and controller readbacks, and authority evidence for the concrete instance
-- can be approved for direct use, batch use, or both when its execution path satisfies the applicable constraints
+- requires approved direct use before it becomes incident-ready and may receive separate batch-use approval when its execution path satisfies the batch-eligibility constraints
 
 The deployed address is not an identity guarantee on its own. Deployment verification binds the instance to the reviewed source commit, compiled creation code, constructor arguments, creation transaction, runtime code, and immutable readbacks.
 
@@ -223,15 +223,15 @@ Registry-global spells remain direct-use only even when their implementation hap
 
 Full execution is atomic within one transaction. Every covered target must complete its action-specific postcondition before the transaction succeeds. One malformed, incompatible, or unauthorized entry can revert the complete call.
 
-Range execution is the recovery path for a full-call failure or an impractical full-set gas cost. Each submitted range is atomic, but a mitigation split across several range transactions is not atomic as a whole. Registry membership and target mappings can also change between the probe, simulation, and submitted range transactions.
+Range execution is the recovery path for a full-call failure or an impractical full-set gas cost. Each submitted range is atomic, but a mitigation split across several range transactions is not atomic as a whole. A range selects registry positions rather than permanently identified targets. Registry membership and target mappings can change after the probe or simulation and before transaction inclusion, including when only one range transaction is submitted. The spell therefore acts on the entries resolved at execution time.
 
-`probe-registry` scans singleton ranges at one pinned block and reports failing entries and contiguous safe ranges. Its output is a snapshot rather than durable approval. Operators must review the failures, execute only the intended ranges, rerun the probe against current state when execution is split across transactions, and verify the resulting state directly.
+`probe-registry` scans singleton ranges at one pinned block and reports failing entries and contiguous safe ranges. Its output helps diagnose the current registry state but cannot guarantee which targets a later transaction will execute against. Operators must review the reported failures, accept the live-set semantics of the registry-global spell, and verify the resulting state after every transaction. They should rerun the probe before each subsequent range transaction, but even a fresh probe does not eliminate inclusion-time drift.
 
 ### Selection and freshness rules
 
 Use an exact-target leaf when the intended action concerns one known subject, when the action may be composed in a batch, or when review must remain bound to concrete target code and authority.
 
-Use a registry-global spell when the emergency action intentionally applies to every eligible current entry and the authoritative live sources provide the intended coverage boundary. A global spell must not be used merely to avoid deploying exact-target leaves or when the incident response is expected to select a subset without reviewing that subset explicitly.
+Use a registry-global spell when the emergency action intentionally applies to every eligible entry resolved at execution time, the authoritative live sources provide the intended coverage boundary, and inclusion-time registry drift is acceptable. A global spell must not be used merely to avoid deploying exact-target leaves or when the incident response requires a fixed reviewed subset. In that case, operators must use exact-target leaves directly or compose the required leaves in a batch.
 
 Adding or replacing an exact target does not update existing leaf coverage. Adding or replacing an eligible registry entry intentionally updates global coverage. Changes to registry authority, membership semantics, entry compatibility, controller behavior, or failure characteristics require reassessment of the affected global spell and its operational status.
 
@@ -266,7 +266,7 @@ Adding a new action family requires a reviewed leaf implementation and direct de
 
 ### Solidity and integration tests
 
-Every batch-eligible leaf family must test direct and delegated execution with the same expected emergency effect. Delegated tests must verify the batch as the downstream caller and must cover failures that revert the complete batch. Tests must also demonstrate that the execution path does not depend on leaf-owned normal storage or on `address(this)` being the leaf address.
+Every leaf family must test direct execution with the expected emergency effect. A batch-eligible leaf family must also test delegated execution with the same effect. Delegated tests must verify the batch as the downstream caller and must cover failures that revert the complete batch. For batch-eligible leaves, tests must also demonstrate that the execution path does not depend on leaf-owned normal storage or on `address(this)` being the leaf address.
 
 Batch tests must cover ordering, uniqueness, configuration hashing, caller identity, revert bubbling, complete rollback, and rejection of empty configurations. Factory tests establish deterministic configuration binding and deployment provenance.
 
@@ -278,36 +278,42 @@ Each production action family and deployment path must receive the agreed review
 
 Direct-deployment scripts remain the canonical deployment path for leaves and registry-global spells. They must expose the inputs and readbacks needed to reproduce and verify each deployment. A script may resolve standard dependencies from Chainlog, but a fully parameterized path remains necessary where a dependency is not yet published there.
 
+Reproducible-build and source-tree verification belong to the deployment and publication process. Before an artifact becomes `incident-ready`, its publication evidence must bind the deployed creation and runtime code to the recorded source commit, build configuration, constructor inputs, and creation transaction. A later unrelated change to the repository must not invalidate that evidence.
+
 The canonical V2 deployment record must distinguish infrastructure, leaf instances, registry-global spells, and batch instances. It must record at least:
 
 - the source commit, creation transaction, deployed address, runtime code, and constructor inputs
 - the exact subject, controller, parameters, and immutable readbacks for a leaf
 - the authoritative live sources and range semantics for a registry-global spell
 - the ordered leaf addresses, label, and configuration hash for a batch
-- the approved direct-use and batch-use contexts
+- the approved direct-use context and any separately approved batch-use context
 - the authority evidence, review state, incident-readiness state, and any revocation or supersession
+
+Incident-time batch creation uses the previously published factory and implementation evidence. Preflight still verifies the new batch's deployment, selected leaf addresses, order, and resulting configuration hash. It does not repeat reproducible-build verification for the complete current repository.
 
 ### New-module workflow
 
-The coverage assessment and executive-spell applicability gate defined in [Adding New Emergency Coverage](#adding-new-emergency-coverage) must be reflected in the canonical operational handoff and Mainnet spell-crafter and spell-reviewer checklists. They confirm that applicable coverage completed its independent implementation and deployment process without repeating the Emergency Spell review.
+The coverage assessment and executive-spell applicability gate defined in [Adding New Emergency Coverage](#adding-new-emergency-coverage) must be reflected in the canonical operational handoff and Mainnet spell-crafter and spell-reviewer checklists. They record whether applicable coverage is `incident-ready` and link its canonical record without repeating the independent Emergency Spells review.
 
 ### V1 migration
 
-Migration is evaluated by emergency capability rather than by mechanically recreating every V1 artifact. Each active V1 leaf, group, global, and factory record must map to one of the following outcomes:
+Migration is evaluated by emergency capability rather than by mechanically recreating every V1 artifact. Each V1 leaf, group, global, and factory record must use one of the canonical migration outcomes:
 
-- a reviewed V2 exact-target leaf
-- a reviewed V2 registry-global spell
-- a reviewed batch configuration when the grouped response remains operationally useful
-- an explicit supersession by another V2 capability
-- deprecation with no V2 replacement and a recorded rationale
+- `waiting-for-reviewed-v2-replacement` retains historically active V1 standby coverage while a reviewed V2 replacement is pending. This status does not establish current Chief authorization or incident readiness.
+- `deprecated-v1` preserves the exclusion of an artifact already classified as deprecated in the signed V1 snapshot. It must not be used to deprecate a historically active record during migration.
+- `revoked-v1` withdraws a historically active V1 artifact from incident use before a replacement exists and records the reason for revocation.
+- `superseded-by-v2` references the address of a deployed `incident-ready` V2 replacement with an allowed action-family mapping and an approved coverage-equivalence review. The replacement may be an exact-target leaf, a registry-global spell, or a batch when it provides the approved equivalent capability.
+- `retained-v1-exception` intentionally retains V1 standby coverage with an explicit rationale.
 
 V1 action-specific factories are not migrated merely to preserve the old deployment shape. Their supported actions migrate to reviewed V2 leaf implementations and direct-deployment paths. Existing grouped spells may map to predeployed V2 batches, but only when the concrete combination remains useful and all selected leaves are batch-eligible.
 
-No V1 artifact is considered replaced until the corresponding V2 capability has completed its target, authority, review, deployment, publication, and lifecycle evidence. The migration record must remain separate from the current incident-readiness record so that historical coverage is not mistaken for live approval.
+Only `superseded-by-v2` records are considered replaced. An active V1 record without an approved replacement remains `waiting-for-reviewed-v2-replacement`, becomes `revoked-v1`, or requires a documented `retained-v1-exception`. The migration record remains separate from the current incident-readiness record so that historical coverage is not mistaken for live approval.
 
 ### Operational handoff
 
-The operational runbook must explain how to select between a direct leaf, a registry-global spell, and a batch. It must also define batch preflight, Chief election, simulation, publication, post-state verification, failure recovery, revocation, and supersession.
+The operational runbook must explain how to select between a direct leaf, a registry-global spell, and a batch. It must also define Chief election, simulation, publication, post-state verification, failure recovery, revocation, and supersession.
+
+Incident preflight uses the latest signed canonical manifest instead of rebuilding the current repository. It verifies that the selected artifacts remain `incident-ready`, that their live code hashes on the recorded chain match the manifest, that the required authority is current, and that no revocation or supersession applies. Missing or inconsistent evidence makes the affected artifact ineligible until it is reverified and republished.
 
 The handoff must identify owners for implementation review, instance approval, manifest publication, registry-global upkeep, batch approval, and checklist maintenance. Tooling may automate evidence collection and consistency checks.
 
@@ -319,7 +325,7 @@ The classifications in this section remain proposed until the document records s
 
 Adopt the leaf-centric direction described in this document:
 
-- directly deployed exact-target leaves for narrow actions against concrete subjects
+- directly deployed exact-target leaves that all support standalone execution as the elected Chief `hat` and may separately qualify for batch execution
 - separate direct-use registry-global spells for actions whose complete scope is intentionally defined by authoritative live sources
 - atomic batches that execute reviewed batch-eligible leaves through `delegatecall`
 - one generic batch factory that combines selected leaf addresses
