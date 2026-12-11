@@ -251,7 +251,7 @@ If both proposals are adopted, the `done()` and dependency simplification in [`m
 
 - implement and verify the always-false base `done()` design in [`mom-and-integration-testing.md`](./mom-and-integration-testing.md);
 - remove the obsolete stUSDS `done()` overrides and dependencies before defining the consolidated interface set;
-- update normalized ABI output, bindings, and fixtures for the intentional `done()` JSON ABI `stateMutability` change from `view` to `pure`;
+- confirm that normalized ABI output, bindings, and fixtures preserve the inherited `done()` getter's `view` mutability;
 - capture the resulting post-simplification ABIs, constructors, retained immutable getters, and execution behavior as the consolidation baseline without claiming byte-for-byte compatibility with the pre-simplification ABI.
 
 ### Phase 2: Capture consolidation compatibility evidence
