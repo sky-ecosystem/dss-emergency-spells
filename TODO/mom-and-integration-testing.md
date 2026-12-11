@@ -487,6 +487,7 @@ A batch would be repeatable only if every included action and the complete order
 - if the illustrative shared-ledger model were selected, implement the exact transition tuple, single transaction-sending writer, observe-only failover, shared durable ledger, and `UNCLAIMED`/`SUBMITTED`/`CONFIRMED` state machine;
 - under that model, persist the signed transaction recovery record before broadcast, recover or rebroadcast the same transaction after restart, verify receipt canonicality, and stop on inconclusive recovery;
 - add the keeper compatibility tests described above;
+- update the operational runbook so V2 execution and range recovery rely on canonical transaction receipts, action-specific events, and direct state checks rather than `done()`, including identification of unresolved registry targets;
 - deploy and operationally verify the compatible keeper for every active transaction sender and every standby capable of promotion before electing or classifying affected V2 spells as incident-ready;
 - verify that a software or configuration rollback cannot route V2 spells through the regular-spell path and disables automatic V2 submission whenever compatible behavior is unavailable.
 
@@ -528,6 +529,7 @@ If this candidate approach is adopted, the resulting work could be considered co
 - the tenure-aware Chief Keeper provides the agreed executability, direct end-state verification, retry, duplicate-suppression, restart, failover, reorg, reelection, and inconclusive-recovery behavior;
 - registry-range fallback pauses automatic full-call submission before range execution and verifies the complete live target set after the range sequence;
 - if the illustrative shared-ledger model is selected, the tenure-aware Chief Keeper uses the exact canonical transition key, one transaction-sending writer, shared ledger, and durable state machine;
+- the operational runbook is updated before affected V2 spells are called incident-ready so execution and range recovery rely on canonical transaction receipts, action-specific events, and direct state checks rather than `done()`, including identification of unresolved registry targets;
 - the compatible Chief Keeper behavior is deployed and verified for every active transaction sender and every standby capable of promotion before affected V2 spells are called incident-ready or elected;
 - a software or configuration rollback cannot route V2 spells through the regular-spell path and disables automatic V2 submission whenever compatible behavior is unavailable;
 - rollout evidence is recorded for Emergency Spell classification, unchanged regular-spell behavior, executability checks, canonical transaction results, expected events, direct end-state verification, failed or uncertain transaction retry, duplicate suppression, restart and failover recovery, reorg recovery, reelection of the same address after an intervening `hat`, registry-range fallback, and software or configuration rollback behavior;
