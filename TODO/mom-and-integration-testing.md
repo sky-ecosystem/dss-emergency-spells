@@ -385,7 +385,7 @@ The contract-side always-false V2 change may be developed before the keeper roll
 
 For a registry-global spell, a reverted full `schedule()` transaction would follow the failed or uncertain transaction rules above. If full-call retries were paused in favor of partial mitigation, the transition to `scheduleRange()` would require explicit coordination rather than automatic range selection by the keeper. The rollout plan would identify the incident-coordination role responsible for selecting and submitting ranges.
 
-Each `scheduleRange()` call would be atomic only within its own transaction. An earlier successful range would remain executed if a later range reverted. The current Chief `hat`, spell executability, live registry state, and proposed range would therefore be checked again before every range transaction.
+Each `scheduleRange()` call would be atomic only within its own transaction. An earlier successful range would remain executed if a later range reverted. The current Chief `hat` and spell executability would therefore be checked again before every range transaction. `probe-registry` would identify candidate ranges from singleton simulations, which would not establish that a combined range fits within the available gas. Before each submission, the exact `scheduleRange(start, end)` call would be simulated against current state and its resolved targets, gas usage, and expected postconditions would be reviewed. For a sequence of range transactions, the probe and exact-range simulation would be repeated before every later submission to account for registry changes between transactions.
 
 After the range sequence, the complete live target set would be read again from the authoritative registry. The expected end-state would be verified directly for every current entry, including entries added or changed during the sequence. Unresolved, skipped, and newly discovered entries would be recorded for follow-up.
 
@@ -475,7 +475,7 @@ A batch would be repeatable only if every included action and the complete order
 ### Phase 4: Unit and integration tests
 
 - replace predicate truth tables with exact Mom selector, argument, authorization, state, and repeatability tests;
-- retain range, rollback, event, probe-registry, constructor, and object-graph coverage;
+- retain range, rollback, event, probe-registry, constructor, and object-graph coverage, and rename `probe-registry` output, internal terminology, tests, and documentation from safe ranges to candidate ranges;
 - strengthen RPC tests with direct before-and-after state reads;
 - retain batch atomicity, ordering, delegated caller identity, and `LeafExecuted` coverage without completion aggregation.
 
@@ -517,6 +517,7 @@ If this candidate approach is adopted, the resulting work could be considered co
 - leaf tests assert exact Mom calls, authorization, state, and repeatability;
 - batch tests cover atomicity, order, delegated caller identity, and `LeafExecuted`;
 - global tests cover ranges, rollback, events, probe-registry behavior, and per-entry postconditions;
+- `probe-registry` output, internal terminology, tests, and documentation describe singleton passing ranges as candidate ranges rather than safe ranges;
 - every leaf, global operation, and batch has a documented repeatability classification, and no spell or batch with an unsafe repeat path is treated as incident-ready;
 - a batch is classified as repeatable only when every included action and the complete ordered batch are repeatable under the documented conditions;
 - RPC tests assert direct before-and-after production state;
@@ -527,7 +528,7 @@ If this candidate approach is adopted, the resulting work could be considered co
 - current Chief Keeper behavior is confirmed by TechOps and any required changes are documented;
 - regular spell classification and execution behavior remain unchanged;
 - the tenure-aware Chief Keeper provides the agreed executability, direct end-state verification, retry, duplicate-suppression, restart, failover, reorg, reelection, and inconclusive-recovery behavior;
-- registry-range fallback pauses automatic full-call submission before range execution and verifies the complete live target set after the range sequence;
+- registry-range fallback pauses automatic full-call submission before range execution, requires the exact `scheduleRange(start, end)` call to be simulated against current state with its resolved targets, gas usage, and expected postconditions reviewed before each submission, and verifies the complete live target set after the range sequence;
 - if the illustrative shared-ledger model is selected, the tenure-aware Chief Keeper uses the exact canonical transition key, one transaction-sending writer, shared ledger, and durable state machine;
 - the operational runbook is updated before affected V2 spells are called incident-ready so execution and range recovery rely on canonical transaction receipts, action-specific events, and direct state checks rather than `done()`, including identification of unresolved registry targets;
 - the compatible Chief Keeper behavior is deployed and verified for every active transaction sender and every standby capable of promotion before affected V2 spells are called incident-ready or elected;
