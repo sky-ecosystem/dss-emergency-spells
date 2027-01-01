@@ -8,7 +8,7 @@ The document is currently a **proposal for agreement**, not a finalized decision
 
 The investigation is based on:
 
-- [draft PR #33](https://github.com/sky-ecosystem/dss-emergency-spells/pull/33)
+- [draft PR #41](https://github.com/sky-ecosystem/dss-emergency-spells/pull/41)
 - the [pinned Emergency Spells V2 technical proposal](https://github.com/dewiz-xyz/team-notes/blob/7aaddd8b3cabd112c6baf14f6e975611786636a3/technical-proposals/2026/emergency-spells-v2.md)
 - the signed V1 deployment snapshot and implementations retained in this repository
 - the current Chief authorization model, in which one elected `hat` is the authorized downstream caller
@@ -173,7 +173,7 @@ Incident readiness must be reassessed when an assumption bound to the instance c
 
 #### Example: `LITE-PSM-USDC-A`
 
-`LITE-PSM-USDC-A` provides an existing end-to-end shape for the proposed process. The signed V1 snapshot contains one `SingleLitePsmHaltFactory` and separate `SELL`, `BUY`, and `BOTH` leaf instances. Draft PR #33 replaces that deployment model with a V2 leaf and direct deployment entrypoints whose immutable configuration identifies `litePsmMom`, `psm`, `flow`, and the `ilk` read from the selected PSM.
+`LITE-PSM-USDC-A` provides an existing end-to-end shape for the proposed process. The signed V1 snapshot contains one `SingleLitePsmHaltFactory` and separate `SELL`, `BUY`, and `BOTH` leaf instances. Draft PR #41 replaces that deployment model with a V2 leaf and direct deployment entrypoints whose immutable configuration identifies `litePsmMom`, `psm`, `flow`, and the `ilk` read from the selected PSM.
 
 Applied to the proposed architecture:
 
@@ -268,7 +268,7 @@ The implications below follow from adopting the proposed leaf-centric direction.
 
 ### Contract implementation
 
-PR #33 must align its active V2 surface with the [Leaf, Registry-Global, and Batch Model](#leaf-registry-global-and-batch-model). It retains directly deployed exact-target leaves, separate registry-global spells, `EmergencySpellBatchV2`, and `EmergencySpellBatchFactoryV2`. It does not add action-specific leaf factories, dedicated fixed-group contracts, or a general grouped-spell factory.
+PR #41 must align its active V2 surface with the [Leaf, Registry-Global, and Batch Model](#leaf-registry-global-and-batch-model). It retains directly deployed exact-target leaves, separate registry-global spells, `EmergencySpellBatchV2`, and `EmergencySpellBatchFactoryV2`. It does not add action-specific leaf factories, dedicated fixed-group contracts, or a general grouped-spell factory.
 
 The separate `done()` and keeper semantics decision must be applied consistently to the base contract, leaf implementations, batch behavior, tests, and operational tooling. Architecture approval does not resolve that separate proposal by implication.
 
