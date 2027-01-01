@@ -4,7 +4,7 @@
 
 This document is an open proposal for discussion with TechOps and the wider Sky community. It does not record an approved design, an implementation commitment, or confirmation of current Chief Keeper behavior. The proposal may be adopted, rejected, or deferred.
 
-This proposal accompanies the work in draft [Emergency Spells v2 pull request #33](https://github.com/sky-ecosystem/dss-emergency-spells/pull/33). Its purpose is to collect the feedback needed to finalize the contract and keeper semantics for DSS Emergency Spells v2.
+This proposal accompanies the work in draft [Emergency Spells v2 pull request #41](https://github.com/sky-ecosystem/dss-emergency-spells/pull/41). Its purpose is to collect the feedback needed to finalize the contract and keeper semantics for DSS Emergency Spells v2.
 
 ## Decision Requested
 
@@ -116,5 +116,5 @@ The discussion can be concluded with adoption, rejection, or deferral once the a
 
 ## References
 
-- [Draft Emergency Spells v2 PR #33](https://github.com/sky-ecosystem/dss-emergency-spells/pull/33)
+- [Draft Emergency Spells v2 PR #41](https://github.com/sky-ecosystem/dss-emergency-spells/pull/41)
 - [Detailed contract and integration-testing inventory](./mom-and-integration-testing.md#remove-done-only-dependencies)
